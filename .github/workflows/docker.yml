@@ -1,0 +1,46 @@
+name: Build, test and publish image
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build CPU image
+        run: docker build --tag ticketroute:local .
+      - name: Validate code
+        run: docker run --rm --network none --entrypoint python ticketroute:local -m unittest discover -s tests -v
+      - name: Test offline model
+        run: docker run --rm --memory 512m --network none --entrypoint python ticketroute:local smoke_test.py
+      - name: Verify public-facing application
+        run: |
+          docker run -d --memory 512m --name ticketroute-ci -p 7860:7860 ticketroute:local
+          for attempt in {1..40}; do
+            if curl --fail --silent http://localhost:7860/ > /dev/null; then break; fi
+            sleep 3
+          done
+          curl --fail http://localhost:7860/ > /dev/null
+          docker exec ticketroute-ci python -c "from gradio_client import Client; print(Client('http://127.0.0.1:7860').predict('The app crashes when I upload a file.', api_name='/classify'))"
+      - name: View container startup logs
+        if: always()
+        run: docker logs ticketroute-ci || true
+      - name: Publish to Docker Hub if credentials provided
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "No Docker Hub credentials configured; build and tests only."
+            exit 0
+          fi
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          docker tag ticketroute:local "$DOCKERHUB_USERNAME/ticketroute:latest"
+          docker tag ticketroute:local "$DOCKERHUB_USERNAME/ticketroute:${GITHUB_SHA::7}"
+          docker push "$DOCKERHUB_USERNAME/ticketroute:latest"
+          docker push "$DOCKERHUB_USERNAME/ticketroute:${GITHUB_SHA::7}"
