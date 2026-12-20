@@ -56,5 +56,4 @@ The service is live at https://ticketroute-nssa102.onrender.com on Render's free
 ## CONTRIBUTIONS
 - Mal Mulolli, Jon Kabashi, and Blina Kasumi: confirmed group members for the NSSA-102 final project.
 - Project requester: supplied the assignment requirements, project direction, group membership and coordinated account permissions and submission preparation.
-- ChatGPT: assisted in developing the concept, application, tests, Dockerfile, CI workflow, deployment and pitch deck.
 - Individual member-specific implementation contributions were not independently verified; this section does not attribute unverified work to any student.
